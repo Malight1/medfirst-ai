@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-artifact
+publish
+.vercel
+.claude
+.env*
+!.env.example
+.DS_Store
