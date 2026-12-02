@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:demo": "BUILD_TARGET=artifact vite build --outDir dist-artifact",
+    "build:demo": "vite build --mode artifact --outDir dist-artifact",
     "preview": "vite preview",
     "test": "vitest run"
   },
