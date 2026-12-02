@@ -450,3 +450,35 @@ a { color: var(--brand); }
 @media (max-width: 719px) { .kpis .kpi:first-child { grid-column: 1 / -1; } }
 
 @media (min-width: 980px) { .filters { position: sticky; top: 60px; } }
+
+.dash-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.head-tags { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dates { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 14.5px; flex-wrap: wrap; }
+.dates input { min-height: 44px; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 10px; font-size: 15px; background: #fff; color: var(--ink); }
+.dates input:focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px var(--brand-soft); }
+.resolved { margin-top: 4px; padding: 6px 16px; }
+.res-list { list-style: none; display: flex; flex-direction: column; gap: 16px; padding: 8px 0 14px; }
+.res-list li { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
+.res-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.res-top b { font-family: var(--font-display); font-weight: 600; font-size: 15.5px; }
+
+/* ---------- languages, voice, clinics, danger signs ---------- */
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lang-pick { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.lang-pick select { min-height: 44px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; padding: 0 10px; font-size: 15px; color: var(--ink); cursor: pointer; }
+.check-row { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; font-size: 16px; color: var(--ink-2); cursor: pointer; }
+.check-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--brand); flex: none; }
+.bubble-wrap { max-width: 86%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.msg.user .bubble-wrap { align-items: flex-end; }
+.bubble-wrap .bubble { max-width: 100%; }
+.listen { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.listen:hover { background: var(--soft); }
+.mic { flex: none; width: 52px; height: 52px; border-radius: var(--radius); border: 1.5px solid var(--line); background: #fff; color: var(--ink-2); display: grid; place-items: center; }
+.mic:hover { background: var(--brand-soft); border-color: var(--brand); }
+.mic.on { background: var(--red); border-color: var(--red); color: #fff; }
+.mic:disabled { opacity: 0.5; }
+.facility h2 { font-size: 17px; }
+.note-box { display: flex; gap: 10px; padding: 14px 16px; font-size: 14.5px; color: var(--ink-2); margin: 18px 0 8px; }
+.danger-list li::before { background: var(--red); }
+.brand-name { white-space: nowrap; }
+@media (max-width: 420px) { .brand-name { display: none; } }

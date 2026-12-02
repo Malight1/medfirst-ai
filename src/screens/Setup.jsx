@@ -1,54 +1,77 @@
 import { useState } from "react";
 import { User, Heart, UsersThree, CaretRight, MapPin } from "@phosphor-icons/react";
-import { AGE_OPTIONS, LANG_OPTIONS } from "../data.js";
+import { AGE_OPTIONS } from "../data.js";
 import { STATES } from "../lib/geo.js";
+import { UI_LANGS, LANG_LABEL, t as translate } from "../i18n/strings.js";
+import { useI18n, storedLang } from "../i18n/index.jsx";
 import { BackButton } from "../components.jsx";
 
+const SORTED = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
 const WHO = [
-  { id: "myself", label: "Myself", desc: "I am not feeling well", Icon: User },
-  { id: "child", label: "My child", desc: "My child is unwell", Icon: Heart },
-  { id: "other", label: "Someone else", desc: "A family member or friend", Icon: UsersThree },
+  { id: "myself", Icon: User }, { id: "child", Icon: Heart }, { id: "other", Icon: UsersThree },
 ];
 
-const SORTED = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
-const STEPS = 4;
-
 export default function Setup({ onDone, onExit }) {
+  const { t, lang, setLang, age: ageText } = useI18n();
+  const [needLang] = useState(() => !storedLang());
+  const [langDone, setLangDone] = useState(!needLang);
   const [who, setWho] = useState(null);
   const [age, setAge] = useState(null);
-  const [lang, setLang] = useState(null);
-  const step = who === null ? 0 : age === null ? 1 : lang === null ? 2 : 3;
+  const [state, setState] = useState("");
+  const [share, setShare] = useState(true);
+
+  const total = needLang ? 4 : 3;
+  const step = !langDone ? 0 : (needLang ? 1 : 0) + (who === null ? 0 : age === null ? 1 : 2);
 
   const back = () => {
-    if (step === 3) setLang(null);
-    else if (step === 2) setAge(null);
-    else if (step === 1) setWho(null);
+    if (age !== null) setAge(null);
+    else if (who !== null) setWho(null);
+    else if (needLang && langDone) setLangDone(false);
     else onExit();
   };
 
   const ages = who === "child" ? AGE_OPTIONS.child : who === "other" ? [...AGE_OPTIONS.child, ...AGE_OPTIONS.adult] : AGE_OPTIONS.adult;
-  const ageTitle = who === "myself" ? "Your age" : who === "child" ? "Your child's age" : "Their age";
-  const finish = (state) => onDone({ who, age, lang, state });
+  const ageTitle = who === "myself" ? t("setup.ageSelf") : who === "child" ? t("setup.ageChild") : t("setup.ageOther");
+  const finish = (withState) => {
+    if (withState) { try { localStorage.setItem("mf_state", state); } catch { /* blocked */ } }
+    onDone({ who, age, lang, state: withState ? state : null, share: withState && share });
+  };
 
   return (
     <main className="page flow">
       <div className="flow-head">
-        <BackButton onClick={back} />
-        <span style={{ color: "var(--ink-3)", fontSize: 15 }}>Step {step + 1} of {STEPS}</span>
+        <BackButton onClick={back} label={t("chat.leave")} />
+        <span style={{ color: "var(--ink-3)", fontSize: 15 }}>{t("setup.step", { n: step + 1, total })}</span>
       </div>
       <div className="progress" aria-hidden="true">
-        {Array.from({ length: STEPS }, (_, i) => <i key={i} className={i < step ? "done" : i === step ? "now" : ""} />)}
+        {Array.from({ length: total }, (_, i) => <i key={i} className={i < step ? "done" : i === step ? "now" : ""} />)}
       </div>
 
-      {step === 0 && (
+      {!langDone && (
         <section>
-          <h2>Who needs help?</h2>
-          <p className="sub">This helps us ask the right questions.</p>
+          <h2>{t("setup.langTitle")}</h2>
+          <p className="sub">{t("setup.langSub")}</p>
+          <div className="grid2">
+            {UI_LANGS.map((l) => (
+              <button key={l} className="opt" lang={{ English: "en", Pidgin: "pcm", Yoruba: "yo", Hausa: "ha", Igbo: "ig" }[l]}
+                style={{ flexDirection: "column", alignItems: "flex-start", gap: 2 }}
+                onClick={() => { setLang(l); setLangDone(true); }}>
+                {LANG_LABEL[l]}<small>{translate(l, "home.check")}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {langDone && who === null && (
+        <section>
+          <h2>{t("setup.whoTitle")}</h2>
+          <p className="sub">{t("setup.whoSub")}</p>
           <div className="stack">
             {WHO.map((o) => (
               <button key={o.id} className="opt" onClick={() => setWho(o.id)}>
                 <span className="ic"><o.Icon size={24} aria-hidden="true" /></span>
-                <span>{o.label}<small>{o.desc}</small></span>
+                <span>{t(`who.${o.id}`)}<small>{t(`who.${o.id}.d`)}</small></span>
                 <CaretRight className="go" size={20} aria-hidden="true" />
               </button>
             ))}
@@ -56,47 +79,40 @@ export default function Setup({ onDone, onExit }) {
         </section>
       )}
 
-      {step === 1 && (
+      {langDone && who !== null && age === null && (
         <section>
           <h2>{ageTitle}</h2>
-          <p className="sub">Age changes which warning signs matter most.</p>
+          <p className="sub">{t("setup.ageSub")}</p>
           <div className="stack">
             {ages.map((a) => (
               <button key={a} className="opt" onClick={() => setAge(a)}>
-                {a}<CaretRight className="go" size={20} aria-hidden="true" />
+                {ageText(a)}<CaretRight className="go" size={20} aria-hidden="true" />
               </button>
             ))}
           </div>
         </section>
       )}
 
-      {step === 2 && (
+      {langDone && age !== null && (
         <section>
-          <h2>Choose your language</h2>
-          <p className="sub">We will reply in the language you pick.</p>
-          <div className="grid2">
-            {LANG_OPTIONS.map((l) => (
-              <button key={l.id} className="opt" style={{ flexDirection: "column", alignItems: "flex-start", gap: 2 }} onClick={() => setLang(l.id)}>
-                {l.label}<small>{l.note}</small>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {step === 3 && (
-        <section>
-          <h2>Which state are you in?</h2>
-          <p className="sub">Optional. It helps health teams spot outbreaks early. We only use the state, never your exact location, and never your name.</p>
-          <label className="sr-only" htmlFor="state">State</label>
+          <h2>{t("setup.stateTitle")}</h2>
+          <p className="sub">{t("setup.stateSub")}</p>
+          <label className="sr-only" htmlFor="state">{t("setup.stateTitle")}</label>
           <div className="select-wrap">
             <MapPin size={22} aria-hidden="true" />
-            <select id="state" className="select" defaultValue="" onChange={(e) => e.target.value && finish(e.target.value)}>
-              <option value="" disabled>Choose your state</option>
+            <select id="state" className="select" value={state} onChange={(e) => setState(e.target.value)}>
+              <option value="" disabled>{t("setup.stateChoose")}</option>
               {SORTED.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
             </select>
           </div>
-          <button className="btn" style={{ marginTop: 14 }} onClick={() => finish(null)}>Skip and start my check</button>
+          <label className="check-row" style={{ opacity: state ? 1 : 0.5 }}>
+            <input type="checkbox" checked={share} disabled={!state} onChange={(e) => setShare(e.target.checked)} />
+            <span>{t("setup.share")}</span>
+          </label>
+          <div className="stack" style={{ marginTop: 14 }}>
+            <button className="btn primary" disabled={!state} onClick={() => finish(true)}>{t("home.check")}</button>
+            <button className="btn" onClick={() => finish(false)}>{t("setup.skip")}</button>
+          </div>
         </section>
       )}
     </main>

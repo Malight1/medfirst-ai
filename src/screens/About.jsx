@@ -1,9 +1,12 @@
-import { ShieldCheck, Siren, Lock, MapTrifold, Stethoscope, Phone, Translate, ChatCircleDots } from "@phosphor-icons/react";
+import { ShieldCheck, Siren, Lock, MapTrifold, Stethoscope, Phone, Translate, ChatCircleDots, WifiSlash, Microphone, WhatsappLogo } from "@phosphor-icons/react";
 
 const BLOCKS = [
   { Icon: Translate, t: "Speaks your language", d: "People describe symptoms in English, Pidgin, Yoruba, Hausa or Igbo, and get replies in the same language." },
   { Icon: Stethoscope, t: "Asks like a nurse would", d: "Up to three short rounds of questions, adjusted for who is unwell and their age, then a clear answer: emergency, urgent or self-care." },
   { Icon: Siren, t: "Emergencies never wait", d: "Danger signs such as chest pain, trouble breathing or heavy bleeding skip the questions and go straight to a call 112 screen. This check runs on the phone and again on the server, before any AI is involved." },
+  { Icon: WifiSlash, t: "Works with no signal", d: "The danger-signs page, the call 112 button and the emergency screen keep working offline once the app has loaded." },
+  { Icon: Microphone, t: "Type, speak or listen", d: "People can speak their symptoms and have replies read aloud, where their phone supports the language." },
+  { Icon: WhatsappLogo, t: "Also on WhatsApp", d: "The same assessment runs in a WhatsApp chat, for people who do not open websites." },
   { Icon: MapTrifold, t: "Spots outbreaks early", d: "Anonymous results from many people are grouped and compared with the usual level, so a cluster of illness in one area shows up days before reports reach the health office." },
 ];
 
@@ -45,7 +48,9 @@ export default function About({ go }) {
           <li>We never ask for your name, phone number or address.</li>
           <li>Choosing a state is optional. If you do, only the state is used, never your exact location.</li>
           <li>Past checks are kept only on your own device. You can clear them from the home page.</li>
-          <li>Results shared with health teams are grouped and anonymous.</li>
+          <li>Sharing a result with health teams is your choice, and is on by default only when you pick a state. It sends the state, symptom group, urgency, age band and language. No name, no phone number, no exact time or place.</li>
+          <li>Health officers must sign in. Small numbers are hidden so no one can be picked out.</li>
+          <li>On WhatsApp we keep a scrambled code, not your phone number.</li>
         </ul>
       </section>
 

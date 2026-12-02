@@ -7,21 +7,24 @@ import { SYN, SYNDROMES, TIER_LABEL } from "./syndromes.js";
 
 export const dayAgo = (t, now) => Math.floor((now - t) / DAY);
 
-export function filterEvents(events, now, { days = 30, syn = "all", tier = "all", state = "all" } = {}) {
-  return events.filter((e) => dayAgo(e.t, now) < days
-    && (syn === "all" || e.syn === syn)
-    && (tier === "all" || e.tier === tier)
-    && (state === "all" || e.state === state));
+export function filterEvents(events, now, { days = 30, offset = 0, syn = "all", tier = "all", state = "all" } = {}) {
+  return events.filter((e) => {
+    const d = dayAgo(e.t, now);
+    return d >= offset && d < offset + days
+      && (syn === "all" || e.syn === syn)
+      && (tier === "all" || e.tier === tier)
+      && (state === "all" || e.state === state);
+  });
 }
 
 /** Daily totals, oldest first. Each bucket is a rolling 24 hours ending now. */
-export function dailyCounts(events, now, days) {
+export function dailyCounts(events, now, days, offset = 0) {
   const out = Array.from({ length: days }, (_, i) => {
-    const d = days - 1 - i;
+    const d = offset + days - 1 - i;
     return { d, date: new Date(now - d * DAY), total: 0, by: Object.fromEntries(SYNDROMES.map((s) => [s.id, 0])) };
   });
   for (const e of events) {
-    const d = dayAgo(e.t, now);
+    const d = dayAgo(e.t, now) - offset;
     if (d < 0 || d >= days) continue;
     const b = out[days - 1 - d];
     b.total++;
@@ -50,9 +53,9 @@ export function topSymptoms(events, n = 8) {
 
 /** Current window against the window of the same length just before it. */
 export function compare(events, now, days, filters = {}) {
-  const f = { ...filters, days: days * 2 };
-  const all = filterEvents(events, now, f);
-  const cur = all.filter((e) => dayAgo(e.t, now) < days).length;
+  const offset = filters.offset || 0;
+  const all = filterEvents(events, now, { ...filters, days: days * 2, offset });
+  const cur = all.filter((e) => dayAgo(e.t, now) < offset + days).length;
   const prev = all.length - cur;
   return { cur, prev, delta: prev ? (cur - prev) / prev : null };
 }
@@ -84,23 +87,25 @@ function level({ obs, ratio, z }) {
   return null;
 }
 
-export function detectSignals(events, now) {
+function buildBuckets(events, now, asOf = 0) {
   const buckets = new Map(); // key -> { state, lga, syn, counts[35], emergencies }
-  const touch = (key, e, lga) => {
+  const touch = (key, e, lga, d) => {
     let b = buckets.get(key);
     if (!b) { b = { state: e.state, lga, syn: e.syn, counts: new Array(35).fill(0), emergencies: 0 }; buckets.set(key, b); }
-    const d = dayAgo(e.t, now);
-    if (d >= 0 && d < 35) {
-      b.counts[d]++;
-      if (d < 7 && e.tier === "emergency") b.emergencies++;
-    }
+    b.counts[d]++;
+    if (d < 7 && e.tier === "emergency") b.emergencies++;
   };
   for (const e of events) {
-    if (e.syn === "other" || dayAgo(e.t, now) >= 35) continue;
-    touch(`${e.state}|${e.lga}|${e.syn}`, e, e.lga);
-    touch(`${e.state}||${e.syn}`, e, null);
+    if (e.syn === "other") continue;
+    const d = dayAgo(e.t, now) - asOf;
+    if (d < 0 || d >= 35) continue;
+    if (e.lga) touch(`${e.state}|${e.lga}|${e.syn}`, e, e.lga, d);
+    touch(`${e.state}||${e.syn}`, e, null, d);
   }
+  return buckets;
+}
 
+function signalsFrom(buckets) {
   const found = [];
   for (const [key, b] of buckets) {
     const s = score(b.counts);
@@ -108,10 +113,9 @@ export function detectSignals(events, now) {
     if (!lv) continue;
     found.push({ key, ...b, ...s, level: lv });
   }
-
   // If an area-level signal exists, the state-level duplicate adds nothing.
   const lgaKeys = new Set(found.filter((f) => f.lga).map((f) => `${f.state}|${f.syn}`));
-  const signals = found
+  return found
     .filter((f) => f.lga || !lgaKeys.has(`${f.state}|${f.syn}`))
     .map((f) => {
       const st = STATE_BY_CODE[f.state];
@@ -132,7 +136,33 @@ export function detectSignals(events, now) {
       };
     })
     .sort((a, b) => b.priority - a.priority);
-  return signals;
+}
+
+export function detectSignals(events, now) {
+  return signalsFrom(buildBuckets(events, now, 0));
+}
+
+/**
+ * Clusters that were flagged one to four weeks ago and are now back near normal.
+ * Each is the strongest version of that signal seen in the look-back, with how long ago it peaked.
+ */
+export function detectResolved(events, now, current = detectSignals(events, now)) {
+  const live = new Set(current.map((s) => s.id));
+  const nowB = buildBuckets(events, now, 0);
+  const best = new Map();
+  for (const asOf of [7, 14, 21, 28]) {
+    for (const s of signalsFrom(buildBuckets(events, now, asOf))) {
+      if (live.has(s.id) || s.level !== "alert") continue;
+      const b = nowB.get(s.id);
+      const cur = b ? score(b.counts) : { obs: 0, exp: 1, ratio: 0 };
+      if (cur.ratio >= 1.5 || cur.obs > s.obs * 0.5) continue;
+      const prev = best.get(s.id);
+      if (!prev || s.priority > prev.priority) {
+        best.set(s.id, { ...s, peakedAgo: asOf, peakObs: s.obs, nowObs: cur.obs, series: b ? b.counts.slice(0, 35).reverse() : s.series });
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => b.priority - a.priority);
 }
 
 export function stateLevels(signals) {
@@ -163,8 +193,8 @@ export const fmtDelta = (d) => (d === null ? "new" : `${d >= 0 ? "+" : "−"}${M
 export const fmtDate = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /** The facts a briefing is written from. Small, numeric and free of personal data. */
-export function briefingFacts(events, now, days, signals) {
-  const win = filterEvents(events, now, { days });
+export function briefingFacts(events, now, days, signals, offset = 0) {
+  const win = filterEvents(events, now, { days, offset });
   const emergencies = win.filter((e) => e.tier === "emergency").length;
   return {
     windowDays: days,

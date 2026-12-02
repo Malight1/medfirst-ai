@@ -69,34 +69,51 @@ export function Spark({ data, color = "var(--brand)", w = 96, h = 28, baseline, 
   );
 }
 
-// ---------- Epidemic curve: stacked daily columns + 7-day average ----------
-export function EpiCurve({ days, height = 280 }) {
+// ---------- Epidemic curve: stacked daily columns + 7-day average (+ optional projection) ----------
+const DAYMS = 86400000;
+export function EpiCurve({ days, forecast, height = 280 }) {
   const [host, W] = useWidth();
   const [tip, show, hide] = useTip();
   const [hover, setHover] = useState(null);
-  const m = { l: 40, r: 10, t: 10, b: 28 };
+  const m = { l: 40, r: 10, t: 14, b: 28 };
   const w = Math.max(280, W);
   const iw = w - m.l - m.r, ih = height - m.t - m.b;
   const n = days.length;
-  const band = iw / n;
+  const h = forecast ? forecast.mean.length : 0;
+  const N = n + h;
+  const band = iw / N;
   const barW = Math.min(24, Math.max(2, band - (band > 5 ? 2 : 1)));
-  const { top: max, ticks } = niceScale(Math.max(1, ...days.map((d) => d.total)));
+  const peak = Math.max(1, ...days.map((d) => d.total), ...(forecast ? forecast.hi : []));
+  const { top: max, ticks } = niceScale(peak);
   const y = (v) => m.t + ih - (v / max) * ih;
   const cx = (i) => m.l + band * i + band / 2;
   const avg = days.map((_, i) => {
     const s = days.slice(Math.max(0, i - 6), i + 1);
     return s.reduce((a, d) => a + d.total, 0) / s.length;
   });
-  const step = Math.ceil(n / (w < 460 ? 4 : 7));
+  const dateAt = (i) => (i < n ? days[i].date : new Date(days[n - 1].date.getTime() + (i - n + 1) * DAYMS));
+  const step = Math.ceil(N / (w < 460 ? 4 : 7));
 
   const onMove = (e) => {
     const r = host.current.getBoundingClientRect();
-    const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left - m.l) / band)));
+    const i = Math.max(0, Math.min(N - 1, Math.floor((e.clientX - r.left - m.l) / band)));
     setHover(i);
+    const label = dateAt(i).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    if (i >= n) {
+      const k = i - n;
+      show(e, (
+        <>
+          <div className="tip-h">{label} · projection</div>
+          <div className="tip-v">about {Math.round(forecast.mean[k])} <span>checks</span></div>
+          <div className="tip-r muted">Likely range<b>{Math.round(forecast.lo[k])} to {Math.round(forecast.hi[k])}</b></div>
+        </>
+      ), host.current);
+      return;
+    }
     const d = days[i];
     show(e, (
       <>
-        <div className="tip-h">{d.date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</div>
+        <div className="tip-h">{label}</div>
         <div className="tip-v">{fmtNum(d.total)} <span>checks</span></div>
         {SYNDROMES.filter((s) => d.by[s.id] > 0).map((s) => (
           <div className="tip-r" key={s.id}><i style={{ background: s.color }} />{s.short}<b>{d.by[s.id]}</b></div>
@@ -106,14 +123,19 @@ export function EpiCurve({ days, height = 280 }) {
     ), host.current);
   };
 
+  const band_path = forecast
+    ? `M${cx(n)},${y(forecast.hi[0])} ` + forecast.hi.map((v, k) => `L${cx(n + k)},${y(v)}`).join(" ") + " " +
+      [...forecast.lo].map((v, k) => [v, k]).reverse().map(([v, k]) => `L${cx(n + k)},${y(v)}`).join(" ") + " Z"
+    : null;
+
   return (
     <div className="chart-host" ref={host} style={{ height }}>
       {W > 0 && (
         <svg width={w} height={height} role="img" tabIndex={0}
-          aria-label={`Daily symptom checks over ${n} days. Peak ${Math.max(...days.map((d) => d.total))} in one day. A table view is available.`}
+          aria-label={`Daily symptom checks over ${n} days. Peak ${Math.max(...days.map((d) => d.total))} in one day.${h ? ` A dashed projection covers the next ${h} days.` : ""} A table view is available.`}
           onPointerMove={onMove} onPointerLeave={() => { hide(); setHover(null); }}
           onFocus={() => setHover(n - 1)} onBlur={() => setHover(null)}
-          onKeyDown={(e) => { if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? n) - 1)); if (e.key === "ArrowRight") setHover((h) => Math.min(n - 1, (h ?? -1) + 1)); }}>
+          onKeyDown={(e) => { if (e.key === "ArrowLeft") setHover((v) => Math.max(0, (v ?? N) - 1)); if (e.key === "ArrowRight") setHover((v) => Math.min(N - 1, (v ?? -1) + 1)); }}>
           {ticks.map((t) => (
             <g key={t}>
               <line x1={m.l} x2={w - m.r} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth="1" />
@@ -127,22 +149,31 @@ export function EpiCurve({ days, height = 280 }) {
             return (
               <g key={i} opacity={hover === null || hover === i ? 1 : 0.55}>
                 {segs.map((s, k) => {
-                  const h = (d.by[s.id] / max) * ih;
+                  const hgt = (d.by[s.id] / max) * ih;
                   const top = y(acc + d.by[s.id]);
                   acc += d.by[s.id];
                   const gap = k === 0 ? 0 : 1.5;
-                  const hh = Math.max(0.5, h - gap);
+                  const hh = Math.max(0.5, hgt - gap);
                   return k === segs.length - 1
                     ? <path key={s.id} d={topRounded(x0, top, barW, hh, 4)} fill={s.color} />
-                    : <rect key={s.id} x={x0} y={top + (h - hh)} width={barW} height={hh} fill={s.color} />;
+                    : <rect key={s.id} x={x0} y={top + (hgt - hh)} width={barW} height={hh} fill={s.color} />;
                 })}
               </g>
             );
           })}
+          {forecast && (
+            <g>
+              <line x1={m.l + band * n} x2={m.l + band * n} y1={m.t} y2={m.t + ih} stroke="var(--line)" strokeWidth="1" />
+              <text x={m.l + band * n + 6} y={m.t + 10} className="axis">Projection</text>
+              <path d={band_path} fill="var(--ink)" opacity="0.08" />
+              <polyline fill="none" stroke="var(--ink)" strokeWidth="2" strokeDasharray="5 4" strokeLinecap="round"
+                points={[`${cx(n - 1)},${y(avg[n - 1])}`, ...forecast.mean.map((v, k) => `${cx(n + k)},${y(v)}`)].join(" ")} />
+            </g>
+          )}
           <polyline fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"
             points={avg.map((v, i) => `${cx(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} />
-          {days.map((d, i) => (i % step === (n - 1) % step ? (
-            <text key={i} x={cx(i)} y={height - 8} textAnchor="middle" className="axis">{fmtDate(d.date)}</text>
+          {Array.from({ length: N }, (_, i) => (i % step === (N - 1) % step ? (
+            <text key={i} x={cx(i)} y={height - 8} textAnchor="middle" className="axis">{fmtDate(dateAt(i))}</text>
           ) : null))}
           {hover !== null && <line x1={cx(hover)} x2={cx(hover)} y1={m.t} y2={m.t + ih} stroke="var(--ink-3)" strokeWidth="1" />}
         </svg>

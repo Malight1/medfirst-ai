@@ -8,7 +8,8 @@
     "build": "vite build",
     "build:demo": "vite build --mode artifact --outDir dist-artifact",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "safety-report": "node scripts/safety-report.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
