@@ -4,7 +4,7 @@ import {
   Printer, Sparkle, CaretDown, CaretUp, Info, Table, ChartBar, Crosshair, CheckCircle, SignOut, CalendarBlank,
 } from "@phosphor-icons/react";
 import { generateEvents } from "../lib/seed.js";
-import { STATE_BY_CODE } from "../lib/geo.js";
+import { STATES, STATE_BY_CODE } from "../lib/geo.js";
 import { SYNDROMES, SYN, TIER_LABEL, AGE_BANDS, LANGS } from "../lib/syndromes.js";
 import {
   filterEvents, dailyCounts, countBy, topSymptoms, compare, detectSignals, detectResolved, stateLevels, stateCounts, lgaTable,
@@ -14,7 +14,7 @@ import { forecast } from "../lib/forecast.js";
 import { loadLocalEvents } from "../lib/store.js";
 import { loadDashboardData, signOut } from "../lib/live.js";
 import { runBriefing, engineMode } from "../engine/index.js";
-import { EpiCurve, EpiTable, HBars, SegBar, Spark, TileMap, MapLegend } from "../charts.jsx";
+import { EpiCurve, EpiTable, HBars, SegBar, Spark, NigeriaMap, MapLegend } from "../charts.jsx";
 import SignIn from "./SignIn.jsx";
 
 const DAY = 86400000;
@@ -270,6 +270,35 @@ function DashboardView({ data, onSignOut }) {
       </div>
 
       <div className="split">
+        <section aria-labelledby="map-h" className="card">
+          <div className="card-head">
+            <h2 id="map-h">Outbreak map of Nigeria</h2>
+            <Segmented label="Map colouring" value={metric} onChange={setMetric} options={[{ v: "alerts", t: "Unusual activity" }, { v: "volume", t: "Checks" }]} />
+          </div>
+          <div className="map-pad"><NigeriaMap counts={counts} levels={levels} metric={metric} selected={sel} onSelect={(c) => { if (!lockedState) setSel(c); }} /></div>
+          {!lockedState && (
+            <label className="fsel map-jump"><span className="sr-only">Choose a state</span>
+              <select value={sel || ""} onChange={(e) => setSel(e.target.value || null)}>
+                <option value="">Choose a state</option>
+                {[...STATES].sort((a, b) => a.name.localeCompare(b.name)).map((st) => <option key={st.code} value={st.code}>{st.name}</option>)}
+              </select>
+            </label>
+          )}
+          <MapLegend metric={metric} />
+          {selState && (
+            <div className="drill">
+              <div className="drill-h">
+                <div><h3>{selState.name}</h3><span className="muted-p">{fmtNum(scoped.length)} checks, {fmtPct(scoped.length / Math.max(1, mapEvents.length), 1)} of the national total</span></div>
+                {!lockedState && <button className="iconbtn" onClick={() => setSel(null)} aria-label={`Close ${selState.name}`}><X size={20} aria-hidden="true" /></button>}
+              </div>
+              <h4 className="mini-h">Where in {selState.name}</h4>
+              {lgas.length ? <HBars rows={lgas.map((l) => ({ ...l, label: l.k }))} /> : <p className="muted-p">Local area detail is not collected on live data, to protect privacy.</p>}
+              <h4 className="mini-h">Symptom groups here</h4>
+              <SegBar title={`Symptom groups in ${selState.name}`} parts={SYNDROMES.map((s) => ({ k: s.id, label: s.short, color: s.color, n: scoped.filter((e) => e.syn === s.id).length }))} />
+            </div>
+          )}
+        </section>
+
         <section aria-labelledby="sig-h">
           <div className="sec-head"><h2 id="sig-h">Signals needing attention</h2><span className="tag red">{alertN} alert · {watchN} watch</span></div>
           {signals.length === 0 && <div className="card pad muted-p">No unusual activity for this selection. Routine monitoring continues.</div>}
@@ -296,27 +325,6 @@ function DashboardView({ data, onSignOut }) {
                   ))}
                 </ul>
               )}
-            </div>
-          )}
-        </section>
-
-        <section aria-labelledby="map-h" className="card">
-          <div className="card-head">
-            <h2 id="map-h">States at a glance</h2>
-            <Segmented label="Map colouring" value={metric} onChange={setMetric} options={[{ v: "alerts", t: "Unusual activity" }, { v: "volume", t: "Checks" }]} />
-          </div>
-          <div className="map-pad"><TileMap counts={counts} levels={levels} metric={metric} selected={sel} onSelect={(c) => { if (!lockedState) setSel(c); }} /></div>
-          <MapLegend metric={metric} />
-          {selState && (
-            <div className="drill">
-              <div className="drill-h">
-                <div><h3>{selState.name}</h3><span className="muted-p">{fmtNum(scoped.length)} checks, {fmtPct(scoped.length / Math.max(1, mapEvents.length), 1)} of the national total</span></div>
-                {!lockedState && <button className="iconbtn" onClick={() => setSel(null)} aria-label={`Close ${selState.name}`}><X size={20} aria-hidden="true" /></button>}
-              </div>
-              <h4 className="mini-h">Where in {selState.name}</h4>
-              {lgas.length ? <HBars rows={lgas.map((l) => ({ ...l, label: l.k }))} /> : <p className="muted-p">Local area detail is not collected on live data, to protect privacy.</p>}
-              <h4 className="mini-h">Symptom groups here</h4>
-              <SegBar title={`Symptom groups in ${selState.name}`} parts={SYNDROMES.map((s) => ({ k: s.id, label: s.short, color: s.color, n: scoped.filter((e) => e.syn === s.id).length }))} />
             </div>
           )}
         </section>

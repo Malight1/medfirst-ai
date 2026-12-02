@@ -25,7 +25,7 @@ Most Nigerians decide whether to seek care by guessing, asking a neighbour or wa
 - A hospital finder by state, one tap to share a result on WhatsApp, and a history that stays on the device.
 
 **For health teams** (sign-in required)
-- A tile map of all 36 states and the FCT, coloured by unusual activity or volume.
+- A map of Nigeria with real state borders (36 states and the FCT), coloured by unusual activity or volume. Click a state to drill in.
 - **Signal detection** per area and symptom group: last 7 days against the usual week, scored with a Poisson z score, with alert and watch thresholds. Fever with rash or stiff neck is treated as critical (measles, meningitis).
 - **Recently resolved** clusters, a **7-day projection** on the epidemic curve, and a preset or **custom date range**.
 - Symptom-group trends, age, urgency, language and channel breakdowns, a state drill-down, and filters that scope every number.
@@ -63,9 +63,9 @@ Most Nigerians decide whether to seek care by guessing, asking a neighbour or wa
 src/
   engine/        prompt, red flags, output normaliser, server turn, WhatsApp state machine, demo flow, client
   i18n/          interface text in 5 languages (shared by the website and the WhatsApp bot)
-  lib/           geo (37 tiles), syndromes, outbreak detection, forecast, seeded demo data, live data client
-  data/          starter hospital list
-  charts.jsx     dependency-free SVG charts: epidemic curve + projection, tile map, sparklines, segmented bars
+  lib/           geo (37 states), syndromes, outbreak detection, forecast, seeded demo data, live data client
+  data/          Nigeria state borders, starter hospital list
+  charts.jsx     dependency-free SVG charts: epidemic curve + projection, state map, sparklines, segmented bars
   screens/       Home, Setup, Chat, Clinics, Danger, Dashboard, SignIn, About
 api/             Vercel functions: triage, briefing, events, signin, whatsapp (+ storage and rate-limit helpers)
 supabase/        schema.sql
@@ -129,3 +129,7 @@ What still needs people:
 3. Offline triage for the most common danger patterns, and a translated danger-signs page.
 4. Alerts: email or WhatsApp notification to officers when a new alert appears.
 5. Outcome follow-up: a day later, ask whether care was sought, to measure and improve advice.
+
+## Credits
+
+State boundaries: GRID3, distributed by [geoBoundaries](https://www.geoboundaries.org) (gbOpen NGA ADM1, 2022), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Simplified and projected for on-screen use.

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { STATES, GRID } from "./lib/geo.js";
+import { STATES, STATE_BY_CODE } from "./lib/geo.js";
+import { MAP_WIDTH, MAP_HEIGHT, MAP_STATES, MAP_CREDIT } from "./data/nigeria-map.js";
 import { SYNDROMES } from "./lib/syndromes.js";
 import { fmtDate, fmtNum } from "./lib/outbreak.js";
 
@@ -245,62 +246,103 @@ export function SegBar({ parts, title }) {
   );
 }
 
-// ---------- Nigeria tile map ----------
+// ---------- Map of Nigeria ----------
 const RAMP = ["#e7f3ef", "#b6dccf", "#6fbba3", "#2f8f77", "#0c6b58", "#084a3d"];
 const lum = (hex) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 };
+const ALERT = "#c62828", WATCH = "#f3b562", CALM = "#e6efec";
+const shortName = (code) => (code === "FC" ? "FCT" : STATE_BY_CODE[code].name);
 
-export function TileMap({ counts, levels, metric, selected, onSelect }) {
+export function NigeriaMap({ counts, levels, metric, selected, onSelect }) {
   const [host, W] = useWidth();
   const [tip, show, hide] = useTip();
+  const [hover, setHover] = useState(null);
   const w = Math.max(280, W);
-  const gap = 4;
-  const t = Math.floor((w - gap * (GRID.cols - 1)) / GRID.cols);
-  const H = GRID.rows * t + (GRID.rows - 1) * gap;
+  const k = w / MAP_WIDTH; // screen pixels per map unit
+  const H = MAP_HEIGHT * k;
+  const u = (px) => px / k; // screen pixels -> map units
+  const fontPx = w >= 560 ? 11.5 : w >= 420 ? 10.5 : 9.5;
   const maxC = Math.max(1, ...Object.values(counts));
   const step = (c) => (c <= 0 ? 0 : Math.min(RAMP.length - 1, 1 + Math.floor(Math.sqrt(c / maxC) * (RAMP.length - 1.001))));
+  const fillOf = (code) => {
+    if (metric !== "alerts") return RAMP[step(counts[code] || 0)];
+    return levels[code] === "alert" ? ALERT : levels[code] === "watch" ? WATCH : CALM;
+  };
+
+  const labels = STATES.map((s) => {
+    const m = MAP_STATES[s.code];
+    const room = m.r * k; // clear radius on screen
+    const name = shortName(s.code);
+    const text = name.length * fontPx * 0.56 <= room * 2.5 && room >= 11 ? name : room >= 8 ? s.code : null;
+    const lv = levels[s.code];
+    // A small state with a signal still gets a name, pulled out into open space (Lagos sits on the coast).
+    const callout = !text && lv ? { dx: 0, dy: s.code === "LA" ? 34 : -26 } : null;
+    return { code: s.code, m, room, name, text, lv, callout };
+  });
+
+  const toggle = (code) => onSelect(selected === code ? null : code);
 
   return (
-    <div className="chart-host" ref={host} style={{ height: W ? H : 300 }}>
+    <div className="chart-host" ref={host} style={{ height: W ? H : 320 }}>
       {W > 0 && (
-        <svg width={w} height={H} role="group" aria-label="Map of Nigerian states">
+        <svg width={w} height={H} viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} role="group" aria-label="Map of Nigeria by state">
           {STATES.map((s) => {
             const c = counts[s.code] || 0;
             const lv = levels[s.code];
-            const x = s.x * (t + gap), y = s.y * (t + gap);
-            let fill, ink;
-            if (metric === "alerts") {
-              fill = lv === "alert" ? "#c62828" : lv === "watch" ? "#f3b562" : "#eef3f1";
-              ink = lv === "alert" ? "#fff" : "#14211d";
-            } else {
-              fill = RAMP[step(c)];
-              ink = lum(fill) < 0.3 ? "#fff" : "#14211d";
-            }
-            const on = selected === s.code;
             const status = lv === "alert" ? "alert" : lv === "watch" ? "watch" : "normal";
             return (
-              <g key={s.code} tabIndex={0} role="button" aria-pressed={on}
+              <path key={s.code} d={MAP_STATES[s.code].d} fill={fillOf(s.code)} stroke="#fff" strokeWidth="1.2" vectorEffect="non-scaling-stroke" strokeLinejoin="round"
+                className="map-state" data-code={s.code} tabIndex={0} role="button" aria-pressed={selected === s.code}
                 aria-label={`${s.name}: ${fmtNum(c)} checks, ${status}`}
-                onClick={() => onSelect(on ? null : s.code)}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(on ? null : s.code); } }}
-                onPointerMove={(e) => show(e, (
-                  <>
-                    <div className="tip-h">{s.name}</div>
-                    <div className="tip-v">{fmtNum(c)} <span>checks</span></div>
-                    <div className="tip-r muted">{lv === "alert" ? "Alert active" : lv === "watch" ? "On watch" : "Normal level"}</div>
-                  </>
-                ), host.current)}
-                onPointerLeave={hide} style={{ cursor: "pointer", outline: "none" }} className="tile">
-                <rect x={x} y={y} width={t} height={t} rx="8" fill={fill} />
-                {on && <rect x={x + 1.5} y={y + 1.5} width={t - 3} height={t - 3} rx="7" fill="none" stroke="var(--ink)" strokeWidth="3" />}
-                <text x={x + t / 2} y={y + t / 2 + (t > 40 ? -1 : 4)} textAnchor="middle" fontSize={t > 44 ? 13 : 11} fontWeight="700" fill={ink} style={{ fontFamily: "var(--font-display)" }}>{s.code}</text>
-                {t > 40 && c > 0 && <text x={x + t / 2} y={y + t / 2 + 13} textAnchor="middle" fontSize="10.5" fill={ink} opacity="0.85">{fmtNum(c)}</text>}
-                {lv && <path d={`M${x + t - 14},${y + 4} h10 l-5,9 z`} fill={lv === "alert" ? "#fff" : "#7a3600"} />}
-              </g>
+                onClick={() => toggle(s.code)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(s.code); } }}
+                onFocus={() => setHover(s.code)} onBlur={() => setHover(null)}
+                onPointerMove={(e) => {
+                  setHover(s.code);
+                  show(e, (
+                    <>
+                      <div className="tip-h">{s.name}</div>
+                      <div className="tip-v">{fmtNum(c)} <span>checks</span></div>
+                      <div className="tip-r muted">{lv === "alert" ? "Alert active" : lv === "watch" ? "On watch" : "Normal level"}</div>
+                    </>
+                  ), host.current);
+                }}
+                onPointerLeave={() => { setHover(null); hide(); }} />
             );
           })}
+
+          {/* Outlines for the hovered and selected state, drawn on top so neighbours never cover them */}
+          {hover && hover !== selected && <path d={MAP_STATES[hover].d} fill="none" stroke="var(--ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+          {selected && <path d={MAP_STATES[selected].d} fill="none" stroke="var(--ink)" strokeWidth="2.75" vectorEffect="non-scaling-stroke" strokeLinejoin="round" pointerEvents="none" />}
+
+          <g pointerEvents="none">
+            {labels.map(({ code, m, room, text, name, lv, callout }) => {
+              const fill = fillOf(code);
+              const ink = lum(fill) < 0.3 ? "#fff" : "#14211d";
+              const showCount = text && room >= 21 && counts[code] > 0;
+              if (callout) {
+                const x = m.x + u(callout.dx), y = m.y + u(callout.dy);
+                return (
+                  <g key={code}>
+                    <circle cx={m.x} cy={m.y} r={u(3.5)} fill="#14211d" stroke="#fff" strokeWidth={u(1.5)} />
+                    <line x1={m.x} y1={m.y} x2={x} y2={y - u(callout.dy > 0 ? 10 : -4)} stroke="#14211d" strokeWidth={u(1)} />
+                    <text x={x} y={y} textAnchor="middle" fontSize={u(fontPx + 0.5)} fontWeight="700" fill="#14211d" stroke="#fff" strokeWidth={u(3)} paintOrder="stroke">{name}</text>
+                  </g>
+                );
+              }
+              if (!text) return null;
+              const ty = m.y + u(showCount ? -1 : fontPx * 0.35);
+              return (
+                <g key={code}>
+                  {lv && <path d={`M${m.x},${ty - u(fontPx + 10)} l${u(5.5)},${u(9)} h${-u(11)} Z`} fill={ink} />}
+                  <text x={m.x} y={ty} textAnchor="middle" fontSize={u(fontPx)} fontWeight={lv ? 700 : 600} fill={ink} stroke={fill} strokeWidth={u(3)} strokeLinejoin="round" paintOrder="stroke">{text}</text>
+                  {showCount && <text x={m.x} y={ty + u(fontPx + 1)} textAnchor="middle" fontSize={u(fontPx - 1)} fill={ink} opacity="0.85">{fmtNum(counts[code])}</text>}
+                </g>
+              );
+            })}
+          </g>
         </svg>
       )}
       <Tip tip={tip} width={w} />
@@ -309,21 +351,22 @@ export function TileMap({ counts, levels, metric, selected, onSelect }) {
 }
 
 export function MapLegend({ metric }) {
-  if (metric === "alerts") {
-    return (
-      <div className="legend">
-        <span><i style={{ background: "#c62828" }} /> Alert</span>
-        <span><i style={{ background: "#f3b562" }} /> Watch</span>
-        <span><i style={{ background: "#eef3f1", boxShadow: "inset 0 0 0 1px var(--line)" }} /> Normal</span>
-        <span className="muted-p" style={{ marginLeft: "auto" }}>Triangle marks areas with a signal</span>
-      </div>
-    );
-  }
   return (
     <div className="legend">
-      <span>Fewer checks</span>
-      <span style={{ display: "inline-flex", gap: 2 }}>{RAMP.map((c) => <i key={c} style={{ background: c, borderRadius: 3, width: 18, height: 10 }} />)}</span>
-      <span>More checks</span>
+      {metric === "alerts" ? (
+        <>
+          <span><i style={{ background: ALERT }} /> Alert</span>
+          <span><i style={{ background: WATCH }} /> Watch</span>
+          <span><i style={{ background: CALM, boxShadow: "inset 0 0 0 1px var(--line)" }} /> Normal</span>
+        </>
+      ) : (
+        <>
+          <span>Fewer checks</span>
+          <span style={{ display: "inline-flex", gap: 2 }}>{RAMP.map((c) => <i key={c} style={{ background: c, borderRadius: 3, width: 18, height: 10 }} />)}</span>
+          <span>More checks</span>
+        </>
+      )}
+      <small className="map-credit">{MAP_CREDIT}</small>
     </div>
   );
 }
